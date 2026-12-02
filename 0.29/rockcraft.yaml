@@ -44,6 +44,18 @@ parts:
   ca-certs:
     plugin: nil
     overlay-packages: [ca-certificates]
+    build-environment:
+      - DAEMON_UID: "584792"
+      - DAEMON_GID: "584792"
+    overlay-script: |
+      # Shared non-root identity for snaps and rocks:
+      # https://discourse.ubuntu.com/t/unifying-user-identity-across-snaps-and-rocks/36469
+      # Paths a charm writes through Pebble to trust extra CAs (update-ca-certificates)
+      for dir in etc/ssl/certs usr/local/share/ca-certificates; do
+        mkdir -p "${CRAFT_OVERLAY}/${dir}"
+        chown -R "${DAEMON_UID}:${DAEMON_GID}" "${CRAFT_OVERLAY}/${dir}"
+        chmod 750 "${CRAFT_OVERLAY}/${dir}"
+      done
   deb-security-manifest:
     plugin: make
     source: https://github.com/canonical/rocks-security-manifest

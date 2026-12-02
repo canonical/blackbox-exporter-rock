@@ -14,6 +14,21 @@ command:
   overwrite /etc/blackbox_exporter/config.yml:
     exec: sh -c 'cp /etc/blackbox_exporter/config.yml /tmp/c && cat /tmp/c > /etc/blackbox_exporter/config.yml'
     exit-status: 0
+  # CA folders a charm writes to trust extra CAs
+  write /usr/local/share/ca-certificates:
+    exec: sh -c 'touch /usr/local/share/ca-certificates/.w && rm /usr/local/share/ca-certificates/.w'
+    exit-status: 0
+  write /etc/ssl/certs:
+    exec: sh -c 'touch /etc/ssl/certs/.w && rm /etc/ssl/certs/.w'
+    exit-status: 0
+  # mirror Pebble make_dirs/remove_path(recursive) in the CA folder
+  subdirs /usr/local/share/ca-certificates:
+    exec: sh -c 'mkdir -p /usr/local/share/ca-certificates/juju_receive-ca-cert && touch /usr/local/share/ca-certificates/juju_receive-ca-cert/0.crt && rm -r /usr/local/share/ca-certificates/juju_receive-ca-cert'
+    exit-status: 0
+  # rebuilds /etc/ssl/certs as 584792
+  update-ca-certificates:
+    exec: sh -c 'update-ca-certificates --fresh'
+    exit-status: 0
   # the charm execs this in the workload to read the version
   blackbox_exporter --version:
     exec: blackbox_exporter --version
@@ -22,6 +37,8 @@ file:
   /etc/blackbox_exporter: {exists: true, filetype: directory, owner: _daemon_, group: _daemon_, mode: "0750"}
   # the dir/* permissions rule reached the file the charm overwrites; its mode stays as built
   /etc/blackbox_exporter/config.yml: {exists: true, filetype: file, owner: _daemon_, group: _daemon_}
+  /usr/local/share/ca-certificates: {exists: true, filetype: directory, owner: _daemon_, group: _daemon_, mode: "0750"}
+  /etc/ssl/certs: {exists: true, filetype: directory, owner: _daemon_, group: _daemon_, mode: "0750"}
   # the binary stays root-owned, proving the chown was scoped
   /usr/bin/blackbox_exporter: {exists: true, owner: root, group: root, mode: "0755"}
 # generic checks copied from the root goss.yaml
