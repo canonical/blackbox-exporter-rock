@@ -1,0 +1,67 @@
+name: blackbox-exporter
+summary: Blackbox Exporter in a Rock.
+description: "The blackbox exporter allows blackbox probing of endpoints over HTTP, HTTPS, DNS, TCP, ICMP and gRPC."
+version: "0.29.1"
+base: ubuntu@26.04
+license: Apache-2.0
+run_user: _daemon_
+services:
+  blackbox:
+    command: /bin/blackbox_exporter --config.file=/etc/blackbox_exporter/config.yml
+    override: replace
+    startup: enabled
+platforms:
+  amd64:
+parts:
+  blackbox-exporter:
+    plugin: go
+    source: https://github.com/prometheus/blackbox_exporter
+    source-type: git
+    source-tag: "v0.29.1"
+    source-depth: 1
+    build-snaps:
+      - go/1.26/candidate
+    build-environment:
+      - BUILD_IN_CONTAINER: "false"
+    build-packages:
+      - libsystemd-dev
+    override-build: |
+      make build
+      install -D -m755 blackbox_exporter $CRAFT_PART_INSTALL/usr/bin/blackbox_exporter
+    stage:
+      - usr/bin/blackbox_exporter
+  default-config:
+    plugin: dump
+    source: .
+    organize:
+      config.yaml: etc/blackbox_exporter/config.yml
+    stage:
+      - etc/blackbox_exporter/config.yml
+    permissions:   # _daemon_ = 584792, https://discourse.ubuntu.com/t/unifying-user-identity-across-snaps-and-rocks/36469
+      # etc/blackbox_exporter: config.yml pushed by the charm through Pebble
+      - {path: etc/blackbox_exporter, owner: 584792, group: 584792, mode: "750"}
+      - {path: etc/blackbox_exporter/*, owner: 584792, group: 584792}
+  ca-certs:
+    plugin: nil
+    overlay-packages: [ca-certificates]
+    build-environment:
+      - DAEMON_UID: "584792"
+      - DAEMON_GID: "584792"
+    overlay-script: |
+      # Shared non-root identity for snaps and rocks:
+      # https://discourse.ubuntu.com/t/unifying-user-identity-across-snaps-and-rocks/36469
+      # Paths a charm writes through Pebble to trust extra CAs (update-ca-certificates)
+      for dir in etc/ssl/certs usr/local/share/ca-certificates; do
+        mkdir -p "${CRAFT_OVERLAY}/${dir}"
+        chown -R "${DAEMON_UID}:${DAEMON_GID}" "${CRAFT_OVERLAY}/${dir}"
+        chmod 750 "${CRAFT_OVERLAY}/${dir}"
+      done
+  deb-security-manifest:
+    plugin: make
+    source: https://github.com/canonical/rocks-security-manifest
+    source-type: git
+    source-branch: main
+    after:
+      - blackbox-exporter
+      - ca-certs
+    override-prime: gen_manifest
